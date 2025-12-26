@@ -2200,40 +2200,113 @@ finally {
 
 JavaScript por padrão é síncrono (é uma única thread), processando e executando o código em sequência, linha a linha.
 
-### Call Stack 
-Local em que ocorre o processamento síncrono de cada linha do JS que precisa ser executada.
+Apesar disso, JS é utilizado em muitas aplicações assíncronas. Por exemplo: 
 
-Enquanto toda a operação/processamento requerido por aquela linha não for finalizado, ela fica "empilhada" dentro da call stack. 
+- sites interativos podem ser *event-driven* (orientados a eventos), isto é, o navegador aguarda uma ação da pessoa (um clique do mouse, um botão pressionado, etc) para então invocar uma função e executar alguma coisa. Seu programa JS, neste caso, registra callbacks para algum evento em um elemento HTML por meio de um `addEventListener()`, por exemplo;
 
-Se for uma função, por exemplo, ela irá entrar na Call Stack e cada comando dentro dela será empilhado, processado e, após finalizado, sairá da stack, prosseguindo para o próximo comando até finalizar a função.
-
-### Task Queue 
-
-É onde ocorre o **"processamento assíncrono"**. Comandos assíncronos são colocados na fila da Task Queue para serem processados após algum evento que informe que ela deve começar (por exemplo, um tempo de espera, uma resposta da API, uma ação de clique do usuário). 
-
-Quando a task deve ser de fato processada, ela sai da Task Queue e aguarda sua vez de ser empilhada na Call Stack. 
-
-Enquanto a tarefa está na Task Queue, as **outras linhas** de código após ela **vão sendo executadas** (e caso haja outra operação assíncrona, ela será enviada para a Task Queue e o restante do código continuará a ser executado, e assim por diante).
-
-### Event Loop 
-
-É quem monitora e executa as operação do JS a serem feitas, tanto aquelas da Call Stack como aquelas da Task Queue que estiverem prontas para serem executadas. É o gerenciador de eventos.
+- servidores baseados em JS ficam aguardando requisições dos clientes para executar alguma função.
 
 ### Callback
 
-Já comentado anteriormente, são funções enviadas como parâmetro para outras funções. Por exemplo, `setTimeout()` e eventos (click, change, etc) podem receber uma função como parâmetros; elas serão chamadas de callback. 
+Já comentado anteriormente, callbacks são **funções enviadas como parâmetro para outras funções**. Por exemplo, `setTimeout()` e eventos (click, change, etc) podem receber uma função como parâmetros; elas serão chamadas de callback. 
 
-Callbacks podem ser usados para tarefas assíncronas como essas dos exemplos anteriores. 
+O uso de callbacks é como lidamos com assincronicidade em JS - geralmente, o callback só é invocado dentro da função quando alguma condição é atendida ou um evento assíncrono é ativado. 
+
+### Call Stack 
+
+> Uma tradução seria "pilha de chamadas".
+
+Local em que ocorre o processamento síncrono de cada função do JS que precisa ser executada. Cada linha da função é processada sequencialmente. Enquanto toda a operação/processamento requerido por aquela função não for finalizado, ela fica "empilhada" dentro da Call Stack. No entanto, se uma função invoca outra função (uma callback), essa callback é empilhada e executada. É o clássico LIFO (Last In, First Out).
+
+Por exemplo, imagine uma função `A` sendo executada na Call Stack. Em alguma linha, ocorre uma chamada para a função `B`. Neste momento, `B` é empilhado na Call Stack e seus comandos vão ser executados linha a linha. Após `B` ser finalizado (ou seja, após chegar à última linha da função), ele será desempilhado (sairá da Call Stack), e a execução de `A` irá continuar. Quando `A` terminar, também é desempilhada da Call Stack. 
+
+- Se em algum momento durante o processamento outras funções forem chamadas, tanto por `A` quanto por `B` ou qualquer outra função intermediária o processo se repete, com as funções sendo empilhadas, executadas e desempilhadas quando terminam.
+
+### Task Queue
+
+> Uma tradução seria "fila de tarefas".
+
+É onde ocorre o **"processamento assíncrono"**. Callbacks de funções assíncronas são colocados na fila da Task Queue para serem processados após algum evento que informe que ela deve começar (por exemplo, um tempo de espera, uma resposta da API, uma ação de clique do usuário). 
+
+Quando a task deve ser de fato processada, ela sai da Task Queue e aguarda sua vez de ser empilhada na Call Stack. 
+
+Enquanto a tarefa está na Task Queue, as **outras linhas** de código de sua "função pai" **vão sendo executadas** (e caso haja outra operação assíncrona, ela também será enviada para a Task Queue e o restante do código continuará a ser executado, e assim por diante).
+
+### Event Loop
+
+> Uma tradução aproximada seria "gerenciador de eventos". 
+
+É quem monitora a Call Stack e a Task Queue, possibilitando que as funções assíncronas possam ser executadas quando possível. 
+
+O Event Loop verifica se a Call Stack está **vazia**. Quando estiver vazia, ele retira o primeiro item que estiver na Task Queue e empilha na Call Stack, para que possa ser executada. Ele repete esse loop indefinidamente. 
+
+Esse aspecto de verificar se a Call Stack está vazia para processar tarefas assíncronas é bem importante. Isso explica porque o callback de um timer como o `setTimeout` só executado posteriormente, mesmo se o tempo for de 0 milissegundos:
+
+```js
+function processa() {
+    console.log("Entrei na função.");
+
+    // a função passada como primeiro argumento é invocada 
+    // pelo setTimeout após a quantidade de milissegundos 
+    // passada como segundo argumento
+    setTimeout(() => {
+        console.log("Processando a função do setTimeout");
+    }, 0);
+
+    console.log("Saí da função.");
+}
+
+// execução
+processa();
+console.log('Texto após a invocação da função.');
+
+// a saída será
+// => Entrei na função
+// => Saí da função
+// => Texto após a invocação da função.
+// => Processando a função do setTimeout
+```
+
+No exemplo acima, temos:
+
+1. função `processa()` é enviada para a Call Stack e começa a ser executada;
+
+2. função `console.log("Entrei na função.")` é enviada para a Call Stack, é executada e é removida;
+
+3. função `setTimeout()` é enviada para a Call Stack e começa a ser executada;
+
+4. função `console.log("Processando a função do setTimeout")` é assíncrona, e será enviada para a Task Queue após os milissegundos informados pelo `setTimeout()` (mesmo sendo 0!). Quem gerencia esse tempo é o navegador ou o Node;
+
+5. Não há mais nenhuma linha no `setTimeout()`, então ele terminou e é removido da Call Stack. Recomeça a execução da função `processa()`;
+
+6. função `console.log("Saí na função.")` é enviada para a Call Stack, é executada e é removida;
+
+7. função `processa()` terminou e é removida da Call Stack;
+
+8. função `console.log('Texto após a invocação da função.')` é a próxima linha do programa (faz parte do código síncrono), então é enviada para a Call Stack, executada e removida. Neste momento, o código síncrono foi executado e a Call Stack está vazia;
+
+9. O Event Loop verifica que a Call Stack está vazia, então pega o próximo item da Task Queue (função `console.log("Processando a função do setTimeout")`) e coloca na Call Stack; 
+
+10. função `console.log("Processando a função do setTimeout")` é processada e removida.
 
 ### Promise
 
-É um objeto de processamento assíncrono; representa a conclusão de uma operação assíncrona; uma **promessa de que aquele código será executado**, podendo retornar que foi resolvido ou rejeitado. 
+É um **objeto** de processamento assíncrono; representa a conclusão de uma operação assíncrona; uma **promessa de que aquele código será executado**, podendo retornar que foi resolvido ou rejeitado. 
 
-- possui uma função anônima (ou arrow function) com dois parâmetros: `resolve` e `reject`, os quais também são funções.
+Você não consegue obter de maneira síncrona o valor de uma Promise. Ao invés disso, quando o valor fica disponível, a Promise **invoca uma callback** e passa essa valor.
 
-- a **resposta** de uma Promise é um **objeto** do tipo response
+Definimos a callback que será invocada pela Promise por meio do **método `then()`**, que pode receber duas callbacks como argumento:
 
-    - para **acessar** um response que foi **resolvido**, utiliza-se o **método `then()`**
+- se a operação assíncrona completou normalmente (teve **sucesso**), a Promise invoca o **callback do primeiro argumento** do `then()`;
+
+- se a operação assíncrona **falhou**, a Promise invoca o callback do **segundo argumento do `then()`** e passa o erro que foi gerado. O segundo argumento é **opcional**.
+
+Vale ressaltar que o `then()` é invocado somente uma vez, de maneira assíncrona. 
+
+Uma maneira mais comum de **lidar com erros**, ao invés do segundo argumento do método `then()`, é utilizar outro método disponibilizado pela Promise: o **`catch()`**. A vantagem do `catch()` é que por meio dele capturamos não só o erro de uma Promise que falhou, como **qualquer outro erro que o callback invocado** pela Promise tenha gerado. 
+
+
+==> Revisar
 
     - caso a response seja **rejeitada**, ela é acessada pelo **método `catch()`** (o catch também irá pegar qualquer erro que for jogado). 
     
@@ -2246,6 +2319,22 @@ retorno_da_promise
     .finally('faz mais uma coisa, pode ser um callback')
 ```
 
+<== Revisar
+
+Ao invés de passarmos callbacks a funções para lidar com assincronicidade, trabalhamos com funções que retornam Promises e utilizamos os métodos da Promise para lidar com o resultado. Isso elimina a chance de ter um código com callbacks aninhados (callback dentro de um callback, dentro de outro callback, etc), pois podemos encadear vários `then()` seguidos, além de oferecer uma maneira de lidar com erros de uma maneira mais padronizada (por meio do `catch()` ou do segundo argumento de `then()`).
+
+#### Terminologias
+
+Uma Promise é *fulfilled* (realizada) quando a operação assíncrona completou com sucesso. O callback do primeiro argumento de `then()` é chamado com o resultado.
+
+Uma Promise é *rejected* (rejeitada) quando a operação assíncrona falhou. O callback do segundo argumento de `then()` é chamado (ou o método `catch()`) com o erro.
+
+Se a Promise ainda não está nem *fulfilled* nem *rejected*, ou seja, a operação assíncrona ainda não terminou, seu estado está *pending* (pendente).
+
+Quando a Promise foi *fulfilled* ou *rejected*, dizemos que ela está *settled* (estabelecida, decidida).
+
+A Promise também pode ser *resolved* (resolvida):........
+
 Mais detalhes:
 
 - propriedade `result`: é o resultado da Promise, que pode ser undefined, um valor, um objeto Error;
@@ -2257,6 +2346,19 @@ Mais detalhes:
 - ambas as propriedades `result` e `state` **não podem ser acessadas**. Para tratar uma promise, é utilizado o método `then(callback_sucesso, callback_erro);`. Ambos os parâmetros são opcionais. O **`then` retorna outra promise**, então pode ser encadeado; também é possível utilizar .`then() .catch` para tratar sucesso e rejeição separadamente.
 
 - mais detalhes: https://medium.com/trainingcenter/entendendo-promises-de-uma-vez-por-todas-32442ec725c2
+
+#### method chaining
+
+Conversa com o ChatGPT. Revisar e explicar do meu jeito.
+
+So I use chaining when my next then() depends on the results of a previous then(). And I use multiple then() calls when these then() are independent and are related to the same promise?
+
+O ChatGPT disse:
+Exactly! ✅
+
+Use chaining when the next .then() depends on the result of the previous .then(). This creates a sequence of operations, where each step gets the output of the previous step.
+
+Use multiple .then() calls when each .then() is independent and only needs the original promise's result. All of them will run simultaneously (in parallel) once the original promise fulfills.
 
 ### `async` e `await`
 
@@ -2450,6 +2552,6 @@ Diferença entre Local Storage e Cookie:
 
 # Continuar em
 
-13 - pag. 601
+13.2.2 - pag. 617 
 
 ... e depois voltar para 11.4 - pag. 536
